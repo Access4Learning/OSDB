@@ -1,0 +1,92 @@
+meta {
+  name: 18 Verify Zone Deleted
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{gatewayUrl}}/{{sec01DomainId}}/{{sec01SolutionId}}/zones
+  body: none
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: {{authorizationHeader}}
+  timestamp: {{timestampHeader}}
+  X-Run-As-Environment: broker-services
+}
+
+script:pre-request {
+  const auth = require('./common/auth.js');
+  auth.setAuthHeaders(req, bru, { varPrefix: 'sec01Admin' });
+}
+
+script:post-response {
+  const status = res.getStatus();
+  if (status !== 200) {
+    throw new Error(
+      '01-environment-registration/18-verify-zone-deleted FAILED: expected 200, got ' + status + '. ' +
+      'Response: ' + JSON.stringify(res.getBody())
+    );
+  }
+  console.log('✓ Zone list retrieved for deletion verification');
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  // GET /zones returns the SIF 3.7 double-nested collection wrapper:
+  //   { "zones": { "zone": [ ... ] } }
+  // We assert exactly this shape — no fallbacks for non-SIF shapes.
+
+  test("Response uses SIF collection wrapper: zones.zone", function() {
+    const body = res.getBody();
+    expect(body).to.have.property('zones');
+    expect(body.zones).to.have.property('zone');
+    expect(body.zones.zone).to.be.an('array');
+  });
+
+  test("Zone objects use SIF field name 'id' (not 'zoneId')", function() {
+    const zones = res.getBody().zones.zone;
+    if (zones.length > 0) {
+      expect(zones[0]).to.have.property('id');
+      expect(zones[0]).to.not.have.property('zoneId');
+    }
+  });
+
+  test("Deleted zone is NOT in the response list", function() {
+    const zones = res.getBody().zones.zone;
+    const deletedZoneId = bru.getVar('sec01DeleteTestZoneId');
+    const found = zones.some(z => z.id === deletedZoneId);
+    expect(found).to.be.false;
+  });
+
+  test("Primary zone sec01ZoneId is still present (sibling isolation)", function() {
+    const zones = res.getBody().zones.zone;
+    const primaryZoneId = bru.getVar('sec01ZoneId');
+    const found = zones.some(z => z.id === primaryZoneId);
+    expect(found).to.be.true;
+  });
+}
+
+docs {
+  ## Summary
+
+  Verifies that the zone deleted in step 17 no longer appears in the zones list,
+  and that the primary zone (`sec01ZoneId`) is still present (sibling isolation).
+
+  ## Rationale
+
+  After a successful DELETE (step 17), a GET on the zones collection must confirm
+  the deleted zone is gone. Additionally, the primary zone created in step 04
+  must remain unaffected — deletion of one zone must not cascade to siblings.
+
+  ## Expected Result
+
+  - HTTP 200 OK
+  - `sec01DeleteTestZoneId` is NOT present in the zone list
+  - `sec01ZoneId` IS present in the zone list (sibling isolation confirmed)
+}

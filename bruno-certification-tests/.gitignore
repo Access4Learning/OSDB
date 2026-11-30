@@ -1,0 +1,29 @@
+# Environment files with credentials
+.env
+
+# Node modules (CryptoJS dependency)
+node_modules/
+
+# Bruno cache and temporary files
+.bruno/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs
+*.log
+
+# Bruno CLI run reports - contain HMAC Authorization headers, session tokens,
+# and one-time sharedSecret values in plaintext. Never commit.
+*bruno-report*.json
+kiro-bruno-report.json
+report.json
+results.json

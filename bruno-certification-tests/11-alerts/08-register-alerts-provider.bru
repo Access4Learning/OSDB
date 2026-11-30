@@ -1,0 +1,99 @@
+meta {
+  name: 08 Register Alerts Provider
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{gatewayUrl}}/{{sec11DomainId}}/{{sec11SolutionId}}/providers/provider
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: {{authorizationHeader}}
+  timestamp: {{timestampHeader}}
+}
+
+body:json {
+  {
+    "provider": {
+      "environmentId": "{{sec11ProviderEnvId}}",
+      "serviceName": "{{sec11ServiceName}}",
+      "zoneId": "{{sec11ZoneId}}",
+      "contextId": "{{sec11ContextId}}",
+      "providerName": "{{sec11ProviderName}}",
+      "querySupport": {},
+      "serviceType": "UTILITY",
+      "endPoint": {
+        "location": "http://localhost:8080/internal/alerts"
+      },
+      "supportedRequestTypes": {
+        "supportedRequestType": [
+          {
+            "requestType": "IMMEDIATE",
+            "operations": {
+              "operation": [
+                "CREATE",
+                "QUERY"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}
+
+script:pre-request {
+  const auth = require('./common/auth.js');
+  auth.setAuthHeaders(req, bru, { varPrefix: 'sec11Admin' });
+
+  const providerEnvId = bru.getVar('sec11ProviderEnvId');
+  const sec11ServiceName = bru.getVar('sec11ServiceName');
+  const sec11ZoneId = bru.getVar('sec11ZoneId');
+  const sec11ContextId = bru.getVar('sec11ContextId');
+  if (!providerEnvId || !sec11ServiceName || !sec11ZoneId || !sec11ContextId) {
+    throw new Error(
+      '11-alerts/08: Missing sec11ProviderEnvId, sec11ServiceName, sec11ZoneId, or sec11ContextId. ' +
+      'Run previous setup steps first.'
+    );
+  }
+}
+
+script:post-response {
+  const status = res.getStatus();
+  if (status !== 201 && status !== 409) {
+    throw new Error(
+      '11-alerts/08 FAILED: expected 201 or 409, got ' + status + '. ' +
+      'Response: ' + JSON.stringify(res.getBody())
+    );
+  }
+
+  if (status === 201) {
+    bru.setVar('sec11ProviderRegistrationId', res.getBody().provider.id);
+    console.log('✓ Alerts provider registered: ' + res.getBody().provider.id);
+  } else {
+    console.log('✓ Alerts provider already registered (409 — auto-created during solution setup)');
+  }
+}
+
+assert {
+  res.status: in [201, 409]
+}
+
+tests {
+  test("Alerts provider registered successfully", function() {
+    const status = res.getStatus();
+    expect([201, 409]).to.include(status);
+  });
+}
+
+docs {
+  ## Summary
+  Registers a provider for the "alerts" utility service.
+
+  ## Expected Result
+  - HTTP 201 → `sec11ProviderRegistrationId` stored
+}
